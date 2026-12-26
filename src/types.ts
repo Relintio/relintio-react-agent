@@ -17,7 +17,6 @@ export interface RelintioConfig {
   publishableKey: string;
 
   apiUrl?: string;
-  fallbackUrl?: string;
   challengeTimeoutMs?: number;
 
   /**

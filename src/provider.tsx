@@ -14,12 +14,45 @@ interface RelintioContextType {
 }
 
 const RelintioContext = createContext<RelintioContextType | undefined>(undefined);
-const AGENT_VERSION = '2.0.0';
+const AGENT_VERSION = '2.1.0';
+
+/**
+ * Config keys this provider still accepts and no longer acts on, with what a
+ * caller should read instead.
+ *
+ * Accepted rather than rejected: a key that throws turns an upgrade of ours into
+ * a blank page for the customer's visitors. Named on the console rather than
+ * dropped quietly: a key that reads as a control and is not one is what this
+ * warning exists to make visible.
+ */
+const RETIRED_CONFIG_KEYS: Record<string, string> = {
+  fallbackUrl:
+    'a challenge that cannot be presented rejects the promise from `triggerChallenge()`, and `useRelintio()` reports `isChallenging: false` with no `challengeUrl`. Decide what to do there and remove this key.',
+};
+
+/** Warned about once per page, so a re-render stays quiet. */
+const warnedConfigKeys = new Set<string>();
+
+function warnRetiredConfigKeys(config: RelintioConfig): void {
+  const supplied = config as unknown as Record<string, unknown>;
+
+  for (const key of Object.keys(RETIRED_CONFIG_KEYS)) {
+    if (supplied[key] === undefined || warnedConfigKeys.has(key)) {
+      continue;
+    }
+
+    warnedConfigKeys.add(key);
+    // eslint-disable-next-line no-console
+    console.warn(`[Relintio] \`${key}\` is no longer a config key: ${RETIRED_CONFIG_KEYS[key]}`);
+  }
+}
 
 export const RelintioProvider: React.FC<{
   config: RelintioConfig;
   children: React.ReactNode;
 }> = ({ config, children }) => {
+  warnRetiredConfigKeys(config);
+
   const apiUrl = config.apiUrl || 'https://api.relintio.com/v1';
   const [state, setState] = useState<RelintioState>({
     isChallenging: false,

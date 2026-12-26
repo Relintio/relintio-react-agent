@@ -101,7 +101,8 @@ Every field lives on the object passed as `config`.
 | `apiUrl` | `string` | `https://api.relintio.com/v1` | Control-plane base. A trailing slash is trimmed. |
 | `challengeTimeoutMs` | `number` | `120000` | How long a pending challenge may stay open before its promise rejects. Floored at `10000`; anything lower is raised. |
 | `verifyOnMount` | `boolean` | `false` | Ask for a verdict on mount. See below. |
-| `fallbackUrl` | `string` | — | Declared on the config type and read by nothing in 2.0.0. Setting it has no effect. |
+
+`fallbackUrl` is gone from the config type as of 2.1.0. Passing it is still accepted and still changes nothing, and the provider now says so once on the console. A challenge that cannot be presented rejects the promise from `triggerChallenge()`, and `useRelintio()` reports `isChallenging: false` with no `challengeUrl`; that is where a fallback belongs, in your own code, because only you know what the visitor should see.
 
 ## Which key goes here
 
@@ -129,7 +130,7 @@ When it is on, the provider collects telemetry, posts once to `POST /agent/decis
 
 ## What it sends
 
-The collector is `agents/shared/collector.js`, copied byte-for-byte into this package because npm cannot pack a file from outside its own directory — a build test fails if the copy drifts. It gathers the twelve visitor signal families described in `contracts/telemetry-v2.md`: user agent, screen and display, timezone and language, probed fonts, plugins, canvas, WebGL renderer, audio, network conditions, device and window environment, behavioural counters, and — read server-side from the request, never posted — the HTTP headers.
+The collector is `agents/shared/collector.js`, copied byte-for-byte into this package because npm cannot pack a file from outside its own directory — a build test fails if the copy drifts. It gathers the twelve visitor signal families described in the platform's telemetry contract: user agent, screen and display, timezone and language, probed fonts, plugins, canvas, WebGL renderer, audio, network conditions, device and window environment, behavioural counters, and — read server-side from the request, never posted — the HTTP headers.
 
 The behavioural family is **counters only**. Dwell time, and how many times the pointer moved, a key was pressed, the page was scrolled, or the screen was touched. It does not record what was typed, where the pointer went, or what was scrolled to. Anything more would be a keylogger sitting on someone else's checkout page, and no verdict needs one.
 
@@ -147,7 +148,7 @@ A family that could not be probed is omitted rather than sent empty, because emp
 
 **Server rendering** is safe: the network call is guarded on `typeof window`, and everything else happens in effects.
 
-**React Native does not get the challenge path.** The hooks and the interceptor import and run, but a challenge needs two things React Native does not have: `window.location`, which the challenge URL is resolved against, and a DOM to render the overlay into — that is a `div` wrapping an `iframe`. Without the first, `triggerChallenge` rejects with `Invalid challenge URL` instead of setting `state.challengeUrl`, so the intercepted request fails rather than pausing for the visitor. Nothing in 2.0.0 branches on the platform, so treat this package as browser-only until it does.
+**React Native does not get the challenge path.** The hooks and the interceptor import and run, but a challenge needs two things React Native does not have: `window.location`, which the challenge URL is resolved against, and a DOM to render the overlay into — that is a `div` wrapping an `iframe`. Without the first, `triggerChallenge` rejects with `Invalid challenge URL` instead of setting `state.challengeUrl`, so the intercepted request fails rather than pausing for the visitor. Nothing in this package branches on the platform, so treat this package as browser-only until it does.
 
 ## In production
 
@@ -165,6 +166,44 @@ Breaking, and all in the same direction — the browser stops holding anything w
 - Calls go to **`POST /agent/decision`**, not `/agent/verify`. The decision endpoint returns a verdict; `verify` returns the policy, and a publishable key is no longer permitted to ask for it — it would be answered with `403` and `required_scope: policy:read`.
 - **The heartbeat call is gone.** Nothing replaces it.
 - **`config.verifyOnMount`** is new and off by default.
+
+## Protection layers, and which of them apply here
+
+Geo fencing, the VPN and proxy shield, SEO Safety and the Obsidian output layer
+are enforced on the server. **None of them is enforced by this package, and that
+is deliberate rather than an omission.** This SDK holds no policy and decides
+nothing: it holds a publishable key scoped to one endpoint, asks the platform for
+a verdict, and renders what it is told. A browser cannot be trusted with an
+enforcement decision, because the person the decision is about controls the
+browser.
+
+Stated one at a time, so nothing here is left to assumption:
+
+**Geo fencing** cannot apply here. The country is resolved from the address the
+request arrives on, which this code cannot see and could not be believed about.
+It is enforced at your origin or your CDN, and a request this SDK made is fenced
+there like any other.
+
+**The VPN and proxy shield** cannot apply here, for the same reason and one more:
+it compares the visitor's reverse DNS name against a hostname feed, and a browser
+has neither.
+
+**SEO Safety** does not apply here. A search engine crawler does not execute this
+SDK, so there is nothing for it to exempt. Rendering that must be indexed should
+not depend on a verdict this SDK fetches.
+
+**Obsidian is the one with a legitimate browser-side role**, and it already has
+it: the guards it switches on are client-side by nature. They are delivered as
+markup appended to the rendered page by the server agent that produced it, not
+by this package, so a single-page application served by a Relintio-protected
+origin gets them without importing anything. What this SDK deliberately does not
+do is hold the camouflage class names or the trap path: both are derived per
+licence, both would be readable by anyone with the bundle, and a trap path an
+attacker can name is a trap they add one exclusion for.
+
+The platform docs carry the full picture per runtime, and
+`contracts/policy-layers-v1.json` is the definition the server agents are written
+to.
 
 ## Links
 

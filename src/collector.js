@@ -7,7 +7,7 @@
  * device identity both times — otherwise the pass they just earned belongs to
  * a device that never comes back.
  *
- * The contract this implements is contracts/telemetry-v2.md. Read that first;
+ * The contract this implements is the platform's telemetry contract. Read that first;
  * the rules about absent-versus-empty and about never blocking the page are
  * load-bearing, not style notes.
  *
